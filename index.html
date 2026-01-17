@@ -426,9 +426,9 @@ input:checked + .slider:before{
 <table>
 <thead>
 <tr>
-<th style="width:40%">Name</th>
-<th style="width:40%">Original Amount</th>
-<th style="width:20%">Action</th>
+<th style="width:45%">Name</th>
+<th style="width:35%;text-align:right">Original Amount</th>
+<th style="width:20%;text-align:center">Action</th>
 </tr>
 </thead>
 <tbody id="itemRows"></tbody>
@@ -610,18 +610,18 @@ function renderTable(){
         const tr=document.createElement('tr');
         
         tr.innerHTML=`
-        <td>
+        <td style="width:45%">
             <input type="text" value="${m.name}" data-id="${m.id}" class="name-input"
                 placeholder="Enter item name">
         </td>
-        <td>
+        <td style="width:35%">
             <div style="display:flex;align-items:center;gap:10px">
                 <input type="text" value="${m.amount||''}" data-id="${m.id}" class="amount-input"
                     placeholder="0 or 45-34 or 23+67">
                 <button class="history-btn" data-field="item-${m.id}" title="View calculation history">i</button>
             </div>
         </td>
-        <td>
+        <td style="width:20%;text-align:center">
             <button class="btn btn-remove" data-id="${m.id}">Remove</button>
         </td>`;
         tbody.appendChild(tr);
