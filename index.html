@@ -25,6 +25,7 @@ body{
     box-shadow:0 20px 60px rgba(0,0,0,.3),0 0 0 1px rgba(255,255,255,.5) inset;
     padding:48px;
     border:1px solid rgba(255,255,255,.4);
+    position:relative;
 }
 h1{
     font-size:36px;
@@ -307,7 +308,7 @@ input:checked + .slider:before{
     border:2px solid rgba(102,126,234,0.25);
     border-radius:16px;
     box-shadow:0 20px 60px rgba(0,0,0,.25),0 0 0 1px rgba(255,255,255,.5) inset;
-    z-index:1000;
+    z-index:9999;
     min-width:320px;
     max-width:380px;
 }
@@ -393,6 +394,26 @@ input:checked + .slider:before{
     color:#6b6b6b;
     font-weight:500;
 }
+.total-banner{
+    background:linear-gradient(135deg,rgba(102,126,234,0.1),rgba(118,75,162,0.1));
+    border-left:4px solid #764ba2;
+    border-radius:12px;
+    padding:20px 28px;
+    margin-bottom:20px;
+    box-shadow:0 4px 16px rgba(118,75,162,0.1);
+}
+.total-amount{
+    font-size:32px;
+    font-weight:700;
+    color:#764ba2;
+    margin-bottom:6px;
+    letter-spacing:-0.5px;
+}
+.total-text{
+    font-size:15px;
+    color:#6b6b6b;
+    font-weight:500;
+}
 @media (max-width: 768px){
     body{padding:24px 16px}
     .container{
@@ -410,6 +431,7 @@ input:checked + .slider:before{
     th,td{padding:14px 16px}
     th{font-size:12px}
     .discount-amount{font-size:28px}
+    .total-amount{font-size:28px}
 }
 </style>
 
@@ -435,6 +457,8 @@ input:checked + .slider:before{
 </table>
 </div>
 
+<div id="totalBannerContainer"></div>
+
 <div class="button-group">
 <button class="btn btn-add" onclick="addItem()">Add Item</button>
 <button class="btn btn-reset" onclick="resetAll()">Reset</button>
@@ -443,7 +467,7 @@ input:checked + .slider:before{
 <div class="input-group">
 <label for="totalBill">Total Bill Amount:</label>
 <div style="display:flex;align-items:center;gap:10px">
-<input type="text" id="totalBill" value="" placeholder="Enter amount or expression (e.g., 45-34)">
+<input type="text" id="totalBill" value="" placeholder="Enter amount or expression (e.g., 45-34 or 20%)">
 <button class="history-btn" data-field="totalBill" title="View calculation history">i</button>
 </div>
 </div>
@@ -451,7 +475,7 @@ input:checked + .slider:before{
 <div class="input-group">
 <label for="afterDiscount">Total Bill After Discount:</label>
 <div style="display:flex;align-items:center;gap:10px">
-<input type="text" id="afterDiscount" value="" placeholder="Enter amount or expression (e.g., 100x0.8)">
+<input type="text" id="afterDiscount" value="" placeholder="Enter amount or expression (e.g., 100x0.8 or 80%)">
 <button class="history-btn" data-field="afterDiscount" title="View calculation history">i</button>
 </div>
 </div>
@@ -492,7 +516,7 @@ input:checked + .slider:before{
 <tfoot>
 <tr class="totals-row">
 <td style="text-align:left"><strong>Total</strong></td>
-<td id="tOriginal" class="number"><strong>0.000</strong></td>
+<td id="tOriginal" class="number"><strong>0</strong></td>
 <td id="tProrated" class="number"><strong>0.000</strong></td>
 <td id="tDiscount" class="number"><strong>0.000</strong></td>
 </tr>
@@ -509,8 +533,14 @@ let decimalPlaces=3;
 let calculationHistory={};
 
 function addItem(){
-    items.push({id:nextId++,name:'',amount:0});
+    items.push({id:nextId++,name:'',amount:''});
     renderTable();
+    // Focus on the name input of the newly added item
+    setTimeout(() => {
+        const inputs = document.querySelectorAll('.name-input');
+        const lastInput = inputs[inputs.length - 1];
+        if(lastInput) lastInput.focus();
+    }, 0);
 }
 
 function removeItem(id){
@@ -522,6 +552,13 @@ function removeItem(id){
     renderTable();
 }
 
+function removeLastItem(){
+    if(items.length > 1){
+        items.pop();
+        renderTable();
+    }
+}
+
 function updateName(id, val){
     const m=items.find(x=>x.id===id);
     if(m) m.name=val;
@@ -530,13 +567,39 @@ function updateName(id, val){
 function updateAmount(id, val){
     const m=items.find(x=>x.id===id);
     if(m){
-        m.amount=parseFloat(val)||0;
+        m.amount=val; // Store as string to preserve original input
         calculate();
     }
 }
 
+// Robust number formatting to avoid floating point artifacts
+function formatNumber(num) {
+    if (num === null || isNaN(num)) return "0";
+    // First, fix to a high precision to eliminate micro-errors
+    let fixed = num.toFixed(10);
+    // Convert back to number to remove trailing zeros and handle scientific notation
+    let result = parseFloat(fixed).toString();
+    return result;
+}
+
 function evaluateExpression(expr){
     try{
+        if(!expr || expr.trim() === '') return null;
+        expr = expr.trim();
+        
+        // Handle percentage calculations
+        expr = expr.replace(/(\d+\.?\d*)\s*([\+\-\*\/])\s*(\d+\.?\d*)%/g, (match, base, operator, percent) => {
+            if(operator === '-' || operator === '+'){
+                return `${base} ${operator} (${base} * ${parseFloat(percent) / 100})`;
+            } else {
+                return `${base} ${operator} ${parseFloat(percent) / 100}`;
+            }
+        });
+        
+        expr = expr.replace(/(\d+\.?\d*)%/g, (match, num) => {
+            return (parseFloat(num) / 100).toString();
+        });
+        
         expr = expr.replace(/\s/g, '').replace(/x|X/gi, '*');
         const result = Function('"use strict"; return (' + expr + ')')();
         return isFinite(result) ? result : 0;
@@ -549,10 +612,10 @@ function addToHistory(fieldId, expression, result){
     if(!calculationHistory[fieldId]){
         calculationHistory[fieldId] = [];
     }
-    if(/[\+\-\*\/xX\(\)]/.test(expression)){
+    if(/[\+\-\*\/xX\(\)%]/.test(expression)){
         calculationHistory[fieldId].unshift({
             expr: expression,
-            result: result,
+            result: formatNumber(result),
             time: new Date().toLocaleTimeString()
         });
         if(calculationHistory[fieldId].length > 20){
@@ -566,13 +629,19 @@ function showHistory(fieldId, buttonElement){
     
     const history = calculationHistory[fieldId] || [];
     
-    const rect = buttonElement.getBoundingClientRect();
+    const container = document.querySelector('.container');
+    const containerRect = container.getBoundingClientRect();
+    const buttonRect = buttonElement.getBoundingClientRect();
+    
     const popup = document.createElement('div');
     popup.className = 'history-popup';
     popup.id = 'active-history';
-    popup.style.position = 'fixed';
-    popup.style.top = (rect.bottom + 8) + 'px';
-    popup.style.left = Math.max(10, (rect.left - 280)) + 'px';
+    
+    const popupTop = buttonRect.bottom - containerRect.top + 8;
+    const popupLeft = buttonRect.right - containerRect.left - 340;
+    
+    popup.style.top = popupTop + 'px';
+    popup.style.left = Math.max(10, popupLeft) + 'px';
     
     let html = '<div class="history-header">Calculation History</div>';
     
@@ -590,7 +659,7 @@ function showHistory(fieldId, buttonElement){
     }
     
     popup.innerHTML = html;
-    document.body.appendChild(popup);
+    container.appendChild(popup);
 }
 
 function hideAllHistories(){
@@ -617,7 +686,7 @@ function renderTable(){
         <td style="width:35%">
             <div style="display:flex;align-items:center;gap:10px">
                 <input type="text" value="${m.amount||''}" data-id="${m.id}" class="amount-input"
-                    placeholder="0 or 45-34 or 23+67">
+                    placeholder="0 or 45-34 or 20%">
                 <button class="history-btn" data-field="item-${m.id}" title="View calculation history">i</button>
             </div>
         </td>
@@ -644,9 +713,10 @@ function renderTable(){
                 const result = evaluateExpression(expr);
                 if(result !== null){
                     const fieldId = 'item-' + e.target.dataset.id;
+                    const formattedResult = formatNumber(result);
                     addToHistory(fieldId, expr, result);
-                    e.target.value = result;
-                    updateAmount(parseInt(e.target.dataset.id), result.toString());
+                    e.target.value = formattedResult;
+                    updateAmount(parseInt(e.target.dataset.id), formattedResult);
                 }
             }
         });
@@ -680,44 +750,63 @@ function renderTable(){
 }
 
 function calculate(){
-    const totalBill=parseFloat(totalBillInput.value)||0;
-    const after=parseFloat(afterDiscountInput.value)||0;
+    const totalBillValue = evaluateExpression(totalBillInput.value) || 0;
+    const afterValue = evaluateExpression(afterDiscountInput.value) || 0;
 
-    if(after>totalBill && totalBill>0){
-        afterDiscountInput.value=totalBill;
+    if(afterValue > totalBillValue && totalBillValue > 0){
+        afterDiscountInput.value = formatNumber(totalBillValue);
         return;
     }
 
     const out=document.getElementById('outputRows');
     const discountContainer=document.getElementById('discountBannerContainer');
+    const totalBannerContainer=document.getElementById('totalBannerContainer');
     
-    // Sum of all item amounts
-    const totalOriginal=items.reduce((s,m)=>s+m.amount,0);
+    let totalOriginal = 0;
+    items.forEach(m => {
+        if(m.amount){
+            const evaluated = evaluateExpression(m.amount);
+            if(evaluated !== null){
+                totalOriginal += evaluated;
+            }
+        }
+    });
+    
+    if(totalOriginal > 0){
+        totalBannerContainer.innerHTML = `
+            <div class="total-banner">
+                <div class="total-amount">${formatNumber(totalOriginal)}</div>
+                <div class="total-text">Total Amount Entered</div>
+            </div>
+        `;
+    } else {
+        totalBannerContainer.innerHTML = '';
+    }
     
     out.innerHTML='';
+    
+    const decimals = useCustomDecimals ? decimalPlaces : 3;
 
-    if(!totalOriginal || totalBill===0){
+    if(!totalOriginal || totalBillValue===0){
         out.innerHTML='<tr><td colspan="4" class="empty-state">Add items and amounts to see calculations</td></tr>';
-        tOriginal.innerHTML='<strong>0.000</strong>';
+        tOriginal.innerHTML='<strong>0</strong>';
         tProrated.innerHTML='<strong>0.000</strong>';
         tDiscount.innerHTML='<strong>0.000</strong>';
         discountContainer.innerHTML='';
         return;
     }
-
-    const decimals=useCustomDecimals?decimalPlaces:3;
     
-    // Calculate discount rate based on bill amounts
-    const discountRate = (totalBill - after) / totalBill;
-    
+    const discountRate = (totalBillValue - afterValue) / totalBillValue;
     let sumProrated=0, sumDiscount=0;
 
     items.forEach(m=>{
         if(!m.amount) return;
         
-        // Apply the same discount rate to each item
-        const discount = m.amount * discountRate;
-        const prorated = m.amount - discount;
+        const originalAmount = evaluateExpression(m.amount);
+        if(originalAmount === null || originalAmount === 0) return;
+        
+        const discount = originalAmount * discountRate;
+        const prorated = originalAmount - discount;
         
         sumProrated += prorated;
         sumDiscount += discount;
@@ -725,29 +814,28 @@ function calculate(){
         const tr=document.createElement('tr');
         tr.innerHTML=`
         <td style="text-align:left"><strong>${m.name||'Unnamed'}</strong></td>
-        <td class="number">${m.amount.toFixed(decimals)}</td>
+        <td class="number">${formatNumber(originalAmount)}</td>
         <td class="number">${prorated.toFixed(decimals)}</td>
-        <td class="number ${discount/m.amount>0.5?'high-discount':''}">${discount.toFixed(decimals)}</td>`;
+        <td class="number">${discount.toFixed(decimals)}</td>`;
         out.appendChild(tr);
     });
 
-    tOriginal.innerHTML='<strong>'+totalOriginal.toFixed(decimals)+'</strong>';
+    tOriginal.innerHTML='<strong>'+formatNumber(totalOriginal)+'</strong>';
     tProrated.innerHTML='<strong>'+sumProrated.toFixed(decimals)+'</strong>';
     tDiscount.innerHTML='<strong>'+sumDiscount.toFixed(decimals)+'</strong>';
     
-    // Show discount banner using TOTAL BILL values
-    const totalDiscountAmount = totalBill - after;
+    const totalDiscountAmount = totalBillValue - afterValue;
     const discountPercent = (discountRate * 100).toFixed(2);
     discountContainer.innerHTML = `
         <div class="discount-banner">
-            <div class="discount-amount">${totalDiscountAmount.toFixed(decimals)}</div>
-            <div class="discount-text">Total Discount (${discountPercent}% of ${totalBill.toFixed(decimals)})</div>
+            <div class="discount-amount">${formatNumber(totalDiscountAmount)}</div>
+            <div class="discount-text">Total Discount (${discountPercent}% of ${formatNumber(totalBillValue)})</div>
         </div>
     `;
 }
 
 function resetAll(){
-    items=[{id:1,name:'',amount:0}];
+    items=[{id:1,name:'',amount:''}];
     nextId=2;
     totalBillInput.value='';
     afterDiscountInput.value='';
@@ -764,6 +852,9 @@ const totalBillInput=document.getElementById('totalBill');
 const afterDiscountInput=document.getElementById('afterDiscount');
 const decimalToggle=document.getElementById('decimalToggle');
 const decimalSelector=document.getElementById('decimalSelector');
+const tOriginal=document.getElementById('tOriginal');
+const tProrated=document.getElementById('tProrated');
+const tDiscount=document.getElementById('tDiscount');
 
 totalBillInput.addEventListener('input', calculate);
 afterDiscountInput.addEventListener('input', calculate);
@@ -774,8 +865,9 @@ totalBillInput.addEventListener('keydown', (e)=>{
         const expr = e.target.value;
         const result = evaluateExpression(expr);
         if(result !== null){
+            const formattedResult = formatNumber(result);
             addToHistory('totalBill', expr, result);
-            e.target.value = result;
+            e.target.value = formattedResult;
             calculate();
         }
     }
@@ -787,9 +879,27 @@ afterDiscountInput.addEventListener('keydown', (e)=>{
         const expr = e.target.value;
         const result = evaluateExpression(expr);
         if(result !== null){
+            const formattedResult = formatNumber(result);
             addToHistory('afterDiscount', expr, result);
-            e.target.value = result;
+            e.target.value = formattedResult;
             calculate();
+        }
+    }
+});
+
+// GLOBAL KEYBOARD SHORTCUTS
+document.addEventListener('keydown', (e) => {
+    // Control key to add item
+    if (e.key === 'Control') {
+        e.preventDefault();
+        addItem();
+    }
+    // Delete key to remove last item
+    if (e.key === 'Delete') {
+        // Only trigger if not typing in an input (unless it's empty)
+        if (document.activeElement.tagName !== 'INPUT' || document.activeElement.value === '') {
+            e.preventDefault();
+            removeLastItem();
         }
     }
 });
@@ -819,7 +929,7 @@ decimalSelector.addEventListener('change', (e)=>{
     calculate();
 });
 
-items=[{id:1,name:'',amount:0}];
+items=[{id:1,name:'',amount:''}];
 nextId=2;
 renderTable();
 </script>
